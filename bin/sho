@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+DEFAULT_IGNORES = {
+    ".git",
+    ".hg",
+    ".svn",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+    ".venv",
+    "venv",
+    "env",
+}
+
+
+def display_name(path: Path) -> str:
+    return f"{path.name}/" if path.is_dir() else path.name
+
+
+def should_skip(path: Path, show_all: bool) -> bool:
+    name = path.name
+    if name in DEFAULT_IGNORES:
+        return True
+    return name.startswith(".") and not show_all
+
+
+def children(path: Path, show_all: bool) -> list[Path]:
+    try:
+        entries = [entry for entry in path.iterdir() if not should_skip(entry, show_all)]
+    except PermissionError:
+        return []
+    return sorted(entries, key=lambda entry: (not entry.is_dir(), entry.name.lower()))
+
+
+def print_tree(path: Path, prefix: str, show_all: bool, max_depth: int | None, depth: int) -> None:
+    if max_depth is not None and depth >= max_depth:
+        return
+
+    entries = children(path, show_all)
+    for index, entry in enumerate(entries):
+        is_last = index == len(entries) - 1
+        branch = "└── " if is_last else "├── "
+        print(f"{prefix}{branch}{display_name(entry)}")
+        if entry.is_dir():
+            extension = "    " if is_last else "│   "
+            print_tree(entry, prefix + extension, show_all, max_depth, depth + 1)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Show a recursive folder/file tree.")
+    parser.add_argument("path", nargs="?", default=".", help="Folder to show. Defaults to current directory.")
+    parser.add_argument("-a", "--all", action="store_true", help="Include hidden files except heavy ignored directories.")
+    parser.add_argument("-d", "--depth", type=int, default=None, help="Maximum recursion depth.")
+    args = parser.parse_args()
+
+    root = Path(args.path).expanduser().resolve()
+    if not root.exists():
+        raise SystemExit(f"sho: path does not exist: {args.path}")
+
+    print(display_name(root) if root.is_dir() else root.name)
+    if root.is_dir():
+        print_tree(root, "", args.all, args.depth, 0)
+
+
+if __name__ == "__main__":
+    main()
